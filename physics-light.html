@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Light: Reflection & Refraction — Brandon Richards</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Source+Serif+4:ital,wght@0,300;0,400;1,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2236;
+    --border: rgba(255,255,255,0.08);
+    --border-bright: rgba(255,255,255,0.15);
+    --gold: #f5c842;
+    --gold-dim: rgba(245,200,66,0.15);
+    --violet: #8b5cf6;
+    --violet-dim: rgba(139,92,246,0.15);
+    --cyan: #22d3ee;
+    --cyan-dim: rgba(34,211,238,0.12);
+    --text: #e8eaf0;
+    --text-muted: #6b7a99;
+    --text-dim: #9aa3b8;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ─── NOISE TEXTURE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.4;
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,14,26,0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 5vw;
+  }
+  .header-inner {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    max-width: 1200px; margin: 0 auto;
+  }
+  .logo-name {
+    font-size: 1rem; font-weight: 700;
+    letter-spacing: 0.04em; color: var(--text);
+  }
+  .logo-sub {
+    font-size: 0.65rem; font-weight: 600;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--gold); display: block; margin-top: 1px;
+  }
+  nav { display: flex; gap: 1.75rem; }
+  nav a {
+    font-size: 0.78rem; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted); text-decoration: none;
+    transition: color 0.2s;
+  }
+  nav a:hover, nav a.active { color: var(--cyan); }
+
+  /* ─── HERO ─── */
+  .hero {
+    position: relative;
+    padding: 5rem 5vw 4rem;
+    overflow: hidden;
+  }
+  /* Light ray animation */
+  .hero-rays {
+    position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    overflow: hidden;
+  }
+  .ray {
+    position: absolute;
+    height: 1px;
+    transform-origin: left center;
+    opacity: 0;
+    animation: rayShoot 6s ease-in-out infinite;
+  }
+  .ray:nth-child(1) { top: 35%; left: 55%; width: 45%; background: linear-gradient(90deg, transparent, var(--gold), transparent); transform: rotate(-12deg); animation-delay: 0s; }
+  .ray:nth-child(2) { top: 45%; left: 55%; width: 38%; background: linear-gradient(90deg, transparent, var(--cyan), transparent); transform: rotate(5deg); animation-delay: 1s; }
+  .ray:nth-child(3) { top: 30%; left: 58%; width: 34%; background: linear-gradient(90deg, transparent, var(--violet), transparent); transform: rotate(-25deg); animation-delay: 2s; }
+  .ray:nth-child(4) { top: 55%; left: 52%; width: 42%; background: linear-gradient(90deg, transparent, var(--gold), transparent); transform: rotate(18deg); animation-delay: 3s; }
+  @keyframes rayShoot {
+    0% { opacity: 0; transform-origin: left center; scaleX: 0; }
+    20% { opacity: 0.7; }
+    80% { opacity: 0.5; }
+    100% { opacity: 0; }
+  }
+
+  /* Glow blob */
+  .hero-glow {
+    position: absolute; top: -100px; right: -100px;
+    width: 600px; height: 600px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(139,92,246,0.12) 0%, rgba(34,211,238,0.06) 40%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+
+  .hero-inner {
+    position: relative; z-index: 1;
+    max-width: 1200px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 420px; gap: 3rem; align-items: center;
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--violet-dim);
+    border: 1px solid rgba(139,92,246,0.3);
+    color: var(--violet); font-size: 0.68rem;
+    font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 5px 14px; border-radius: 20px; margin-bottom: 1.25rem;
+  }
+  .hero-title {
+    font-size: clamp(2.4rem, 4.5vw, 3.8rem);
+    font-weight: 800; line-height: 1.05;
+    color: var(--text); margin-bottom: 1rem;
+  }
+  .hero-title span { color: var(--gold); }
+  .hero-desc {
+    font-family: 'Source Serif 4', serif;
+    font-size: 1rem; line-height: 1.75;
+    color: var(--text-dim); max-width: 480px; margin-bottom: 2rem;
+    font-style: italic;
+  }
+  .hero-pills { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  .pill {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em;
+    text-transform: uppercase; padding: 5px 12px; border-radius: 6px;
+    border: 1px solid var(--border-bright); color: var(--text-dim);
+    background: var(--surface);
+  }
+
+  /* Prism SVG */
+  .hero-prism { display: flex; align-items: center; justify-content: center; }
+  .hero-prism svg { width: 100%; max-width: 380px; height: auto; }
+
+  /* ─── MAIN ─── */
+  main {
+    position: relative; z-index: 1;
+    max-width: 1200px; margin: 0 auto;
+    padding: 2rem 5vw 5rem;
+  }
+
+  /* ─── SECTION LABELS ─── */
+  .section-eyebrow {
+    font-size: 0.62rem; font-weight: 700;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--cyan); margin-bottom: 0.5rem;
+  }
+  .section-heading {
+    font-size: 1.5rem; font-weight: 700;
+    color: var(--text); margin-bottom: 1.5rem;
+  }
+
+  /* ─── STANDARD BANNER ─── */
+  .standard-banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--gold);
+    border-radius: 10px;
+    padding: 1rem 1.5rem;
+    display: flex; align-items: center; gap: 1.25rem;
+    margin-bottom: 3rem;
+  }
+  .standard-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem; font-weight: 500;
+    color: var(--gold); white-space: nowrap;
+    background: var(--gold-dim);
+    padding: 4px 10px; border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .standard-text {
+    font-size: 0.84rem; color: var(--text-dim); line-height: 1.5;
+  }
+
+  /* ─── OBJECTIVES ─── */
+  .objectives-section { margin-bottom: 3.5rem; }
+  .objectives-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+  .obj-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    display: flex; gap: 1rem; align-items: flex-start;
+    transition: border-color 0.2s, transform 0.2s;
+    animation: fadeUp 0.5s ease both;
+  }
+  .obj-card:hover { border-color: var(--cyan-dim); transform: translateY(-2px); }
+  .obj-card:nth-child(1) { animation-delay: 0.05s; }
+  .obj-card:nth-child(2) { animation-delay: 0.1s; }
+  .obj-card:nth-child(3) { animation-delay: 0.15s; }
+  .obj-num {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--cyan-dim); border: 1px solid rgba(34,211,238,0.25);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem; font-weight: 500; color: var(--cyan);
+    flex-shrink: 0;
+  }
+  .obj-text { font-size: 0.86rem; line-height: 1.55; color: var(--text-dim); font-weight: 400; }
+
+  /* ─── LESSONS ─── */
+  .lessons-section { margin-bottom: 3.5rem; }
+  .lessons-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+  }
+  .lesson-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.25s, box-shadow 0.25s;
+    animation: fadeUp 0.5s ease both;
+    position: relative;
+  }
+  .lesson-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .lesson-card.gold-accent::before { background: var(--gold); }
+  .lesson-card.violet-accent::before { background: var(--violet); }
+  .lesson-card.cyan-accent::before { background: var(--cyan); }
+  .lesson-card:hover { transform: translateY(-4px); box-shadow: 0 12px 48px rgba(0,0,0,0.4); }
+  .lesson-card:hover::before { opacity: 1; }
+  .lesson-card:hover.gold-accent { border-color: rgba(245,200,66,0.3); }
+  .lesson-card:hover.violet-accent { border-color: rgba(139,92,246,0.3); }
+  .lesson-card:hover.cyan-accent { border-color: rgba(34,211,238,0.3); }
+  .lesson-card:nth-child(1) { animation-delay: 0.05s; }
+  .lesson-card:nth-child(2) { animation-delay: 0.1s; }
+  .lesson-card:nth-child(3) { animation-delay: 0.15s; }
+
+  .lesson-card-top {
+    padding: 1.25rem 1.25rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .lesson-num-row {
+    display: flex; align-items: center;
+    justify-content: space-between; margin-bottom: 0.75rem;
+  }
+  .lesson-num-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem; font-weight: 500;
+    padding: 3px 10px; border-radius: 5px;
+  }
+  .gold-badge { background: var(--gold-dim); color: var(--gold); border: 1px solid rgba(245,200,66,0.2); }
+  .violet-badge { background: var(--violet-dim); color: var(--violet); border: 1px solid rgba(139,92,246,0.2); }
+  .cyan-badge { background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(34,211,238,0.2); }
+  .lesson-type-tag {
+    font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-muted);
+    background: var(--surface2); padding: 3px 8px; border-radius: 4px;
+  }
+  .lesson-card-title {
+    font-size: 1rem; font-weight: 700;
+    color: var(--text); line-height: 1.3; margin-bottom: 0.5rem;
+  }
+  .lesson-card-sub {
+    font-family: 'Source Serif 4', serif;
+    font-size: 0.82rem; font-style: italic;
+    color: var(--text-muted); line-height: 1.4;
+  }
+  .lesson-card-body { padding: 1rem 1.25rem; }
+  .lesson-objective {
+    font-size: 0.8rem; color: var(--text-dim); line-height: 1.6;
+    margin-bottom: 0.9rem;
+  }
+  .lesson-formula {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem; color: var(--text);
+    background: var(--surface2);
+    border-left: 2px solid var(--gold);
+    padding: 0.5rem 0.75rem; border-radius: 0 6px 6px 0;
+    margin-bottom: 0.9rem; line-height: 1.7;
+  }
+  .lesson-formula.violet-line { border-left-color: var(--violet); }
+  .lesson-formula.cyan-line { border-left-color: var(--cyan); }
+  .lesson-card-footer {
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .safety-tag {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 0.62rem; font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .safety-dot { width: 6px; height: 6px; border-radius: 50%; background: #f87171; }
+  .details-btn {
+    font-size: 0.7rem; font-weight: 700;
+    letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--surface2); border: 1px solid var(--border-bright);
+    padding: 5px 12px; border-radius: 6px;
+    cursor: pointer; transition: color 0.15s, border-color 0.15s;
+  }
+  .details-btn:hover { color: var(--cyan); border-color: rgba(34,211,238,0.3); }
+
+  /* ─── TWO-COL ─── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 3.5rem; }
+
+  /* ─── MISCONCEPTIONS ─── */
+  .misconceptions-section {}
+  .misc-list { display: flex; flex-direction: column; gap: 0.75rem; }
+  .misc-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 1rem 1.1rem;
+    display: grid; grid-template-columns: auto 1fr;
+    gap: 0 0.9rem; align-items: start;
+    animation: fadeUp 0.5s ease both;
+  }
+  .misc-lesson {
+    font-size: 0.6rem; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    background: var(--surface2); color: var(--text-muted);
+    padding: 3px 8px; border-radius: 4px;
+    white-space: nowrap; margin-top: 2px;
+  }
+  .misc-content {}
+  .misc-wrong {
+    font-size: 0.82rem; font-weight: 600; color: var(--text);
+    margin-bottom: 0.2rem;
+  }
+  .misc-right {
+    font-size: 0.78rem; color: var(--cyan); font-weight: 500;
+  }
+  .misc-right::before { content: '→ '; }
+
+  /* ─── DESIGN NOTES ─── */
+  .design-section {}
+  .design-list { display: flex; flex-direction: column; gap: 0.75rem; }
+  .design-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 1rem 1.1rem;
+    animation: fadeUp 0.5s ease both;
+  }
+  .design-q {
+    font-size: 0.62rem; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--violet); margin-bottom: 0.4rem;
+  }
+  .design-a {
+    font-size: 0.82rem; color: var(--text-dim); line-height: 1.6;
+  }
+
+  /* ─── SAFETY SECTION ─── */
+  .safety-section { margin-bottom: 3.5rem; }
+  .safety-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+  .safety-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 1rem 1.1rem;
+    display: flex; gap: 0.75rem; align-items: flex-start;
+    animation: fadeUp 0.5s ease both;
+  }
+  .safety-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+  .safety-title { font-size: 0.8rem; font-weight: 700; color: #fca5a5; margin-bottom: 0.25rem; }
+  .safety-desc { font-size: 0.76rem; color: var(--text-muted); line-height: 1.5; }
+
+  /* ─── SAMR BANNER ─── */
+  .samr-banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.75rem 2rem;
+    margin-bottom: 3.5rem;
+    display: grid; grid-template-columns: 1fr auto;
+    gap: 2rem; align-items: center;
+    position: relative; overflow: hidden;
+  }
+  .samr-banner::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--gold), var(--violet), var(--cyan));
+  }
+  .samr-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 0.5rem; }
+  .samr-text { font-size: 0.84rem; color: var(--text-dim); line-height: 1.65; max-width: 540px; }
+  .samr-levels {
+    display: flex; flex-direction: column; gap: 0.5rem; flex-shrink: 0;
+  }
+  .samr-level {
+    display: flex; align-items: center; gap: 0.6rem;
+    font-size: 0.72rem; font-weight: 600;
+    padding: 5px 12px; border-radius: 6px;
+    letter-spacing: 0.04em;
+  }
+  .samr-level.inactive { background: var(--surface2); color: var(--text-muted); opacity: 0.5; }
+  .samr-level.active { background: var(--violet-dim); color: var(--violet); border: 1px solid rgba(139,92,246,0.3); }
+  .samr-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* ─── FOOTER ─── */
+  footer {
+    position: relative; z-index: 1;
+    border-top: 1px solid var(--border);
+    padding: 1.75rem 5vw;
+    text-align: center;
+  }
+  footer p { font-size: 0.75rem; color: var(--text-muted); }
+  footer strong { color: var(--text-dim); }
+
+  /* ─── MODAL ─── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(5,8,18,0.85);
+    backdrop-filter: blur(6px);
+    z-index: 1000; align-items: center; justify-content: center; padding: 2rem;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border-bright);
+    border-radius: 16px; max-width: 660px; width: 100%;
+    max-height: 82vh; overflow-y: auto;
+    box-shadow: 0 30px 100px rgba(0,0,0,0.6);
+    animation: modalIn 0.25s ease;
+  }
+  @keyframes modalIn {
+    from { transform: translateY(24px) scale(0.96); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  .modal-head {
+    padding: 1.5rem 1.75rem;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+    position: sticky; top: 0; background: var(--surface); z-index: 10;
+  }
+  .modal-head-eyebrow {
+    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; margin-bottom: 0.3rem;
+  }
+  .modal-head-title { font-size: 1.15rem; font-weight: 700; color: var(--text); }
+  .modal-close {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text-muted); width: 30px; height: 30px;
+    border-radius: 6px; font-size: 0.9rem;
+    cursor: pointer; transition: color 0.15s; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .modal-close:hover { color: var(--text); }
+  .modal-body { padding: 1.5rem 1.75rem; display: flex; flex-direction: column; gap: 1.5rem; }
+  .modal-block {}
+  .modal-block-label {
+    font-size: 0.6rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--cyan); margin-bottom: 0.6rem;
+  }
+  .modal-objectives { display: flex; flex-direction: column; gap: 0.4rem; }
+  .modal-obj {
+    font-size: 0.84rem; color: var(--text-dim); line-height: 1.55;
+    padding-left: 1.1rem; position: relative;
+  }
+  .modal-obj::before {
+    content: '✓'; position: absolute; left: 0;
+    color: var(--cyan); font-weight: 700; font-size: 0.72rem;
+  }
+  .modal-5e { display: flex; flex-direction: column; gap: 0.65rem; }
+  .modal-5e-row { display: flex; gap: 0.85rem; align-items: flex-start; }
+  .modal-5e-tag {
+    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.07em;
+    text-transform: uppercase;
+    background: var(--surface2); color: var(--text-muted);
+    border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 5px;
+    white-space: nowrap; flex-shrink: 0;
+    min-width: 82px; text-align: center; margin-top: 1px;
+  }
+  .modal-5e-text { font-size: 0.82rem; color: var(--text-dim); line-height: 1.55; }
+  .modal-formula-box {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border);
+    border-left: 3px solid var(--gold);
+    padding: 0.85rem 1rem; border-radius: 0 8px 8px 0; line-height: 1.9;
+  }
+  .modal-formula-box.violet-line { border-left-color: var(--violet); }
+  .modal-formula-box.cyan-line { border-left-color: var(--cyan); }
+  .modal-misc { display: flex; flex-direction: column; gap: 0.5rem; }
+  .modal-misc-item {
+    font-size: 0.82rem; color: var(--text-muted);
+    line-height: 1.5; padding-left: 1rem; position: relative;
+  }
+  .modal-misc-item::before {
+    content: '!'; position: absolute; left: 0;
+    color: var(--gold); font-weight: 700; font-size: 0.75rem;
+  }
+  .modal-materials { font-size: 0.84rem; color: var(--text-dim); line-height: 1.65; }
+
+  /* ─── ANIMATIONS ─── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* ─── RESPONSIVE ─── */
+  @media (max-width: 900px) {
+    .hero-inner { grid-template-columns: 1fr; }
+    .hero-prism { display: none; }
+    .lessons-grid { grid-template-columns: 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    .samr-banner { grid-template-columns: 1fr; }
+    nav { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="header-inner">
+    <div>
+      <span class="logo-name">Brandon Richards</span>
+      <span class="logo-sub">Physics · Light &amp; Optics Mini-Unit</span>
+    </div>
+    <nav>
+      <a href="#">Home</a>
+      <a href="#" class="active">Light &amp; Optics</a>
+      <a href="#lessons">Lessons</a>
+      <a href="#misconceptions">Notes</a>
+      <a href="#safety">Safety</a>
+    </nav>
+  </div>
+</header>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-glow"></div>
+  <div class="hero-rays">
+    <div class="ray"></div>
+    <div class="ray"></div>
+    <div class="ray"></div>
+    <div class="ray"></div>
+  </div>
+  <div class="hero-inner">
+    <div>
+      <div class="hero-badge">Physics · Grades 11–12 · On Level</div>
+      <h1 class="hero-title">Light:<br><span>Reflection &amp;<br>Refraction</span></h1>
+      <p class="hero-desc">A three-lesson mini-unit exploring how light behaves at boundaries — from the law of reflection to Snell's Law — through hands-on experimentation and mathematical modeling.</p>
+      <div class="hero-pills">
+        <span class="pill">NGSS HS-PS4-1</span>
+        <span class="pill">3 Lessons</span>
+        <span class="pill">STEM Lab Included</span>
+        <span class="pill">5E Model</span>
+        <span class="pill">Snell's Law</span>
+      </div>
+    </div>
+    <div class="hero-prism">
+      <!-- Prism + light dispersion SVG -->
+      <svg viewBox="0 0 380 300" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="disperse" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#f5c842" stop-opacity="0.8"/>
+            <stop offset="50%" stop-color="#8b5cf6" stop-opacity="0.7"/>
+            <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.8"/>
+          </linearGradient>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="2" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Background grid -->
+        <pattern id="pgrid" width="30" height="30" patternUnits="userSpaceOnUse">
+          <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+        </pattern>
+        <rect width="380" height="300" fill="url(#pgrid)"/>
+
+        <!-- Incoming white ray -->
+        <line x1="20" y1="140" x2="155" y2="170" stroke="rgba(255,255,255,0.7)" stroke-width="2.5" stroke-linecap="round" filter="url(#glow)"/>
+
+        <!-- Prism triangle -->
+        <polygon points="155,80 275,220 35,220" fill="rgba(34,211,238,0.06)" stroke="rgba(34,211,238,0.4)" stroke-width="1.5"/>
+
+        <!-- Dispersed rays exiting right side -->
+        <!-- Red/Gold -->
+        <line x1="215" y1="175" x2="370" y2="120" stroke="#f5c842" stroke-width="2" stroke-linecap="round" filter="url(#glow)" opacity="0.9"/>
+        <!-- Orange -->
+        <line x1="215" y1="175" x2="370" y2="145" stroke="#fb923c" stroke-width="2" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/>
+        <!-- Green -->
+        <line x1="215" y1="175" x2="370" y2="168" stroke="#4ade80" stroke-width="2" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/>
+        <!-- Violet -->
+        <line x1="215" y1="175" x2="370" y2="190" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" filter="url(#glow)" opacity="0.9"/>
+        <!-- Cyan -->
+        <line x1="215" y1="175" x2="370" y2="210" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" filter="url(#glow)" opacity="0.9"/>
+
+        <!-- Normal line (dashed) -->
+        <line x1="155" y1="130" x2="155" y2="210" stroke="rgba(255,255,255,0.2)" stroke-width="1" stroke-dasharray="5,4"/>
+
+        <!-- Angle arc for incidence -->
+        <path d="M 155 170 m 0,-25 a 25 25 0 0 0 -18 12" fill="none" stroke="rgba(245,200,66,0.5)" stroke-width="1"/>
+
+        <!-- Labels -->
+        <text x="30" y="128" fill="rgba(255,255,255,0.6)" font-family="JetBrains Mono,monospace" font-size="10">incident ray</text>
+        <text x="280" y="113" fill="#f5c842" font-family="JetBrains Mono,monospace" font-size="9">λ₁</text>
+        <text x="280" y="204" fill="#22d3ee" font-family="JetBrains Mono,monospace" font-size="9">λ₂</text>
+        <text x="168" y="160" fill="rgba(255,255,255,0.35)" font-family="JetBrains Mono,monospace" font-size="9">θᵢ</text>
+
+        <!-- Snell's Law formula -->
+        <rect x="55" y="230" width="200" height="38" rx="7" fill="rgba(17,24,39,0.8)" stroke="rgba(139,92,246,0.3)" stroke-width="1"/>
+        <text x="155" y="252" text-anchor="middle" fill="#8b5cf6" font-family="JetBrains Mono,monospace" font-size="11" font-weight="500">n₁ sin θ₁ = n₂ sin θ₂</text>
+        <text x="155" y="263" text-anchor="middle" fill="rgba(255,255,255,0.3)" font-family="JetBrains Mono,monospace" font-size="8">Snell's Law</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<main>
+
+  <!-- STANDARD -->
+  <div class="standard-banner">
+    <span class="standard-code">NGSS HS-PS4-1</span>
+    <span class="standard-text">Use mathematical representations to support a claim regarding relationships among the frequency, wavelength, and speed of waves traveling in various media.</span>
+  </div>
+
+  <!-- OBJECTIVES -->
+  <section class="objectives-section">
+    <p class="section-eyebrow">Learning Objectives</p>
+    <h2 class="section-heading">What Students Will Know &amp; Do</h2>
+    <div class="objectives-grid">
+      <div class="obj-card">
+        <div class="obj-num">01</div>
+        <p class="obj-text">Identify angle measures and construct angles using a protractor with 90% accuracy</p>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">02</div>
+        <p class="obj-text">Answer questions about properties of light and reflection with 80% accuracy</p>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">03</div>
+        <p class="obj-text">Solve word problems using Snell's Law with 80% accuracy</p>
+      </div>
+      <div class="obj-card">
+        <div class="obj-num">04</div>
+        <p class="obj-text">Conduct a hands-on lab investigation and complete a packet with 80% accuracy</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LESSONS -->
+  <section class="lessons-section" id="lessons">
+    <p class="section-eyebrow">Lesson Sequence</p>
+    <h2 class="section-heading">3-Lesson Progression</h2>
+    <div class="lessons-grid">
+
+      <!-- Lesson 1: Reflection -->
+      <div class="lesson-card gold-accent" onclick="openModal('modal1')">
+        <div class="lesson-card-top">
+          <div class="lesson-num-row">
+            <span class="lesson-num-badge gold-badge">Lesson 01</span>
+            <span class="lesson-type-tag">Classroom</span>
+          </div>
+          <div class="lesson-card-title">Exploring Reflection</div>
+          <div class="lesson-card-sub">Laws and Principles of Light Reflection</div>
+        </div>
+        <div class="lesson-card-body">
+          <p class="lesson-objective">Students measure angles of incidence and reflection using laser pointers and mirrors, discovering that the two angles are always equal.</p>
+          <div class="lesson-formula">θᵢ = θᵣ<br>Angle of incidence = Angle of reflection<br>Reflected &amp; incident rays share a plane with the normal</div>
+        </div>
+        <div class="lesson-card-footer">
+          <div class="safety-tag"><div class="safety-dot"></div>Laser / Mirror Safety</div>
+          <button class="details-btn">View Details</button>
+        </div>
+      </div>
+
+      <!-- Lesson 2: Refraction -->
+      <div class="lesson-card violet-accent" onclick="openModal('modal2')">
+        <div class="lesson-card-top">
+          <div class="lesson-num-row">
+            <span class="lesson-num-badge violet-badge">Lesson 02</span>
+            <span class="lesson-type-tag">Classroom</span>
+          </div>
+          <div class="lesson-card-title">Exploring Refraction</div>
+          <div class="lesson-card-sub">Snell's Law &amp; Mathematical Modeling</div>
+        </div>
+        <div class="lesson-card-body">
+          <p class="lesson-objective">Students apply Snell's Law to solve word problems involving light passing between media, building from direct observation to formal equation use.</p>
+          <div class="lesson-formula violet-line">n₁ sin θ₁ = n₂ sin θ₂<br>nₐᵢᵣ = 1.00 · nᵥᵥₐₜₑᵣ = 1.33<br>Advanced: total internal reflection</div>
+        </div>
+        <div class="lesson-card-footer">
+          <div class="safety-tag"><div class="safety-dot"></div>Laser Safety</div>
+          <button class="details-btn">View Details</button>
+        </div>
+      </div>
+
+      <!-- Lesson 3: Lab -->
+      <div class="lesson-card cyan-accent" onclick="openModal('modal3')">
+        <div class="lesson-card-top">
+          <div class="lesson-num-row">
+            <span class="lesson-num-badge cyan-badge">Lesson 03</span>
+            <span class="lesson-type-tag">STEM Lab</span>
+          </div>
+          <div class="lesson-card-title">The Lab: Refraction</div>
+          <div class="lesson-card-sub">Hands-On Investigation &amp; Video Presentation</div>
+        </div>
+        <div class="lesson-card-body">
+          <p class="lesson-objective">Students shoot lasers through prisms, glass blocks, and water, measuring angles, calculating indices of refraction, and presenting findings via video.</p>
+          <div class="lesson-formula cyan-line">n = sin θᵢ / sin θᵣ<br>Media: prism · glass block · acrylic · water<br>Deliverable: video presentation via Google Docs</div>
+        </div>
+        <div class="lesson-card-footer">
+          <div class="safety-tag"><div class="safety-dot"></div>Goggles Required</div>
+          <button class="details-btn">View Details</button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- SAMR BANNER -->
+  <div class="samr-banner">
+    <div>
+      <p class="section-eyebrow" style="margin-bottom:0.4rem;">Technology Integration</p>
+      <div class="samr-title">SAMR Level: Augmentation</div>
+      <p class="samr-text">In the Lab lesson, students record and submit video presentations via Chromebook and Google Docs, requiring them to vocalize and defend their findings. Peers can view and question each other's videos, adding functionalities not previously possible — placing this squarely at the Augmentation level of the SAMR model.</p>
+    </div>
+    <div class="samr-levels">
+      <div class="samr-level inactive"><div class="samr-dot"></div>Redefinition</div>
+      <div class="samr-level inactive"><div class="samr-dot"></div>Modification</div>
+      <div class="samr-level active"><div class="samr-dot"></div>Augmentation ✓</div>
+      <div class="samr-level inactive"><div class="samr-dot"></div>Substitution</div>
+    </div>
+  </div>
+
+  <!-- MISCONCEPTIONS + DESIGN QUESTIONS -->
+  <div class="two-col">
+
+    <section class="misconceptions-section" id="misconceptions">
+      <p class="section-eyebrow">Teacher Notes</p>
+      <h2 class="section-heading">Common Misconceptions</h2>
+      <div class="misc-list">
+        <div class="misc-item">
+          <span class="misc-lesson">L2 · L3</span>
+          <div class="misc-content">
+            <p class="misc-wrong">Snell's Law only applies to light</p>
+            <p class="misc-right">Snell's Law applies to any wave passing between media (sound, water waves, etc.)</p>
+          </div>
+        </div>
+        <div class="misc-item">
+          <span class="misc-lesson">L2</span>
+          <div class="misc-content">
+            <p class="misc-wrong">Light always bends toward the normal when refracting</p>
+            <p class="misc-right">Direction depends on whether n₂ &gt; n₁ or n₂ &lt; n₁</p>
+          </div>
+        </div>
+        <div class="misc-item">
+          <span class="misc-lesson">L2</span>
+          <div class="misc-content">
+            <p class="misc-wrong">Refraction requires two completely separate materials</p>
+            <p class="misc-right">Any boundary between media with different indices causes refraction</p>
+          </div>
+        </div>
+        <div class="misc-item">
+          <span class="misc-lesson">L1</span>
+          <div class="misc-content">
+            <p class="misc-wrong">The angle of reflection equals the angle of the surface, not the normal</p>
+            <p class="misc-right">Both angles are always measured from the normal, not the surface</p>
+          </div>
+        </div>
+        <div class="misc-item">
+          <span class="misc-lesson">L3</span>
+          <div class="misc-content">
+            <p class="misc-wrong">Lab measurement errors mean the law is wrong</p>
+            <p class="misc-right">Discuss precision, protractor alignment, and human error as expected lab variables</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="design-section">
+      <p class="section-eyebrow">Instructional Design</p>
+      <h2 class="section-heading">Design Rationale</h2>
+      <div class="design-list">
+        <div class="design-item">
+          <div class="design-q">Accommodating Learning Needs</div>
+          <div class="design-a">The Snell's Law lesson incorporates visual (Promethean board/video), kinesthetic (index card partner scenarios), and advanced extension (total internal reflection cards for gifted students) — addressing multiple modalities without changing the core objective.</div>
+        </div>
+        <div class="design-item">
+          <div class="design-q">Science Discourse Strategy</div>
+          <div class="design-a">Open-ended questions ("What do you think will happen when light hits water?") precede guided inquiry ("How does angle of incidence affect refraction?"). Partner discussions require students to state, defend, and negotiate solutions before presenting.</div>
+        </div>
+        <div class="design-item">
+          <div class="design-q">Data Collection &amp; Interpretation</div>
+          <div class="design-a">The lab produces student-generated data: laser angles measured with protractors, recorded in packets, analyzed via Snell's Law, compared to known indices of refraction. Students then discuss, present, and defend findings — completing the full scientific inquiry cycle.</div>
+        </div>
+        <div class="design-item">
+          <div class="design-q">Addressing Misconceptions</div>
+          <div class="design-a">Misconceptions are surfaced naturally through discussion. If they don't arise organically, the teacher explicitly calls them out at the end of Lesson 2 (e.g., "Snell's only applies to light — let's examine why that's false").</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- SAFETY -->
+  <section class="safety-section" id="safety">
+    <p class="section-eyebrow">Safety Protocols</p>
+    <h2 class="section-heading">Precautions Across All Lessons</h2>
+    <div class="safety-grid">
+      <div class="safety-card">
+        <div class="safety-icon">🔴</div>
+        <div>
+          <div class="safety-title">Laser Pointers</div>
+          <div class="safety-desc">Low-powered classroom-safe pointers used. Never point directly at eyes. Safety sheet reviewed aloud by a student at the start of each lab activity.</div>
+        </div>
+      </div>
+      <div class="safety-card">
+        <div class="safety-icon">🔷</div>
+        <div>
+          <div class="safety-title">Mirrors &amp; Glass</div>
+          <div class="safety-desc">Mirrors, prisms, and glass blocks can create sharp shards if broken. Handle with care; report breaks immediately. Proper disposal procedures in place.</div>
+        </div>
+      </div>
+      <div class="safety-card">
+        <div class="safety-icon">🥽</div>
+        <div>
+          <div class="safety-title">Safety Goggles</div>
+          <div class="safety-desc">Required for all students during the STEM Lab lesson. Worn for the full duration of lab time, not just during active laser use.</div>
+        </div>
+      </div>
+      <div class="safety-card">
+        <div class="safety-icon">🏛️</div>
+        <div>
+          <div class="safety-title">STEM Lab Environment</div>
+          <div class="safety-desc">Lab conducted in dedicated STEM space ensuring ample room, lighting, and ventilation. Teacher maintains active supervisory presence throughout.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- FOOTER -->
+<footer>
+  <p><strong>Brandon Richards</strong> · Physics: Light, Reflection &amp; Refraction · Grades 11–12 · NGSS HS-PS4-1</p>
+</footer>
+
+<!-- ─── MODALS ─── -->
+
+<!-- Modal 1: Reflection -->
+<div class="modal-overlay" id="modal1">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-head-eyebrow" style="color:var(--gold)">Lesson 01 · Classroom</div>
+        <div class="modal-head-title">Exploring Reflection: Laws and Principles</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal1')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-block">
+        <div class="modal-block-label">Learning Objectives</div>
+        <div class="modal-objectives">
+          <p class="modal-obj">Identify angle measures and construct angles using a protractor with 90% accuracy</p>
+          <p class="modal-obj">Answer questions about light and reflection properties with 80% accuracy</p>
+          <p class="modal-obj">State both fundamental laws of reflection and label a ray diagram correctly</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">5E Instructional Sequence</div>
+        <div class="modal-5e">
+          <div class="modal-5e-row"><span class="modal-5e-tag">Engage</span><span class="modal-5e-text">PBS video "Light and the Law of Reflection." Students take notes; class discussion moves from prior knowledge to new observations.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explore</span><span class="modal-5e-text">Protractor angle handout, then laser pointer + mirror experiment. Students measure angle of incidence and reflection for 4–5 trials each and record results.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explain</span><span class="modal-5e-text">Class discussion on experimental findings. Teacher demonstrates laser + mirror, formalizing that angles of incidence and reflection are always equal and that both rays lie in the same plane as the normal.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Elaborate</span><span class="modal-5e-text">Small groups (2–3 students) identify 2–3 real-world examples of reflection in their local environment. Each group presents one example with explanation.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Evaluate</span><span class="modal-5e-text">Digital handout via Google Classroom on properties and laws of light and reflection; provides instantaneous feedback.</span></div>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Key Laws</div>
+        <div class="modal-formula-box">Law 1: θᵢ = θᵣ (angle of incidence = angle of reflection)<br>Law 2: Incident ray, reflected ray, and normal are coplanar</div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Instructional Notes</div>
+        <div class="modal-misc">
+          <p class="modal-misc-item">Students may confuse the slope/surface angle with the angle of incidence → always measure from the normal, not the surface</p>
+          <p class="modal-misc-item">Keep graphing/measurement tasks simple — focus is on conceptual understanding, not measurement precision</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Materials</div>
+        <p class="modal-materials">Laser pointers (class set), mirrors (class set), protractors, graph paper, ray diagram handout, angle measure handout, Google Classroom digital handout, Promethean board (PBS video).</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 2: Refraction / Snell's Law -->
+<div class="modal-overlay" id="modal2">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-head-eyebrow" style="color:var(--violet)">Lesson 02 · Classroom</div>
+        <div class="modal-head-title">Exploring Refraction: Snell's Law</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal2')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-block">
+        <div class="modal-block-label">Learning Objective</div>
+        <div class="modal-objectives">
+          <p class="modal-obj">Solve word problems using Snell's Law with 80% accuracy on a digital handout</p>
+          <p class="modal-obj">Identify real-world applications where Snell's Law is a factor</p>
+          <p class="modal-obj">Explain what the index of refraction represents for a given medium</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">5E Instructional Sequence</div>
+        <div class="modal-5e">
+          <div class="modal-5e-row"><span class="modal-5e-tag">Engage</span><span class="modal-5e-text">"Based on what happened with mirrors, what will happen when light hits water instead?" Teacher demonstrates with laser + water tank, then shows refraction video.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explore</span><span class="modal-5e-text">Introduce Snell's Law formula. Worked example: sunlight hits water at 30° incidence. Students calculate angle of refraction using nₐᵢᵣ = 1 and nᵥᵥₐₜₑᵣ = 1.33.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explain</span><span class="modal-5e-text">Break down each variable, connect to the video. Define index of refraction as a measure of how much light slows down in that medium. Class discussion on real-world applications.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Elaborate</span><span class="modal-5e-text">Partners randomly receive index cards with word problem scenarios. Solve and explain what each variable represents. Teacher circulates with probing questions.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Evaluate</span><span class="modal-5e-text">Each pair presents one scenario and solution. Teacher surfaces and addresses misconceptions explicitly if not raised naturally.</span></div>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Formula</div>
+        <div class="modal-formula-box violet-line">n₁ sin θ₁ = n₂ sin θ₂<br><br>nₐᵢᵣ = 1.00<br>nᵥᵥₐₜₑᵣ = 1.33<br><br>Advanced (G&T): scenarios where θᵣ > θᵢ → derive implications &amp; total internal reflection</div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Misconceptions to Address</div>
+        <div class="modal-misc">
+          <p class="modal-misc-item">Snell's Law only applies to light → applies to any wave crossing a media boundary</p>
+          <p class="modal-misc-item">Light always bends toward the normal → direction depends on relative indices</p>
+          <p class="modal-misc-item">Refraction requires two completely separate materials → any boundary with differing indices suffices</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Differentiation</div>
+        <p class="modal-materials">Gifted/Advanced: additional index cards with θᵣ > θᵢ scenarios. Students derive what this implies geometrically, explain total internal reflection, and present findings to the class.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 3: Lab -->
+<div class="modal-overlay" id="modal3">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-head-eyebrow" style="color:var(--cyan)">Lesson 03 · STEM Lab</div>
+        <div class="modal-head-title">Refraction Lab: Investigation &amp; Video Presentation</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('modal3')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-block">
+        <div class="modal-block-label">Learning Objective</div>
+        <div class="modal-objectives">
+          <p class="modal-obj">Conduct hands-on lab investigation and complete packet with 80% accuracy</p>
+          <p class="modal-obj">Measure angles of incidence and refraction across multiple media using a protractor</p>
+          <p class="modal-obj">Calculate the index of refraction for the prism using Snell's Law and compare to known value</p>
+          <p class="modal-obj">Produce and submit a video presentation summarizing findings via Google Docs</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">5E Instructional Sequence</div>
+        <div class="modal-5e">
+          <div class="modal-5e-row"><span class="modal-5e-tag">Engage</span><span class="modal-5e-text">Brief review of Snell's Law. Lab packets and materials distributed. Safety precautions reviewed. Students discuss: "How could you quantify light bending?"</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explore</span><span class="modal-5e-text">Lab partners shoot laser through prism at multiple angles, observe and record behavior. Repeated through glass block, acrylic block, and water tank.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Explain</span><span class="modal-5e-text">Class shares initial observations. Teacher reviews Snell's Law formula and its predictive power. Students record formula in lab packet.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Elaborate</span><span class="modal-5e-text">One student holds laser; partner measures angles of incidence and refraction with protractor and records in packet. Students calculate index of refraction for the prism.</span></div>
+          <div class="modal-5e-row"><span class="modal-5e-tag">Evaluate</span><span class="modal-5e-text">Class discussion on challenges (alignment, precision). Teacher reveals actual index of refraction for comparison. Students create and submit video presentation via Google Docs shareable folder for peer review.</span></div>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Lab Calculation</div>
+        <div class="modal-formula-box cyan-line">n_prism = (nₐᵢᵣ × sin θᵢ) / sin θᵣ<br><br>Media tested: prism · glass block · acrylic block · water tank<br>Each trial: record θᵢ, θᵣ → calculate n → compare to accepted value</div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Assessment</div>
+        <div class="modal-misc">
+          <p class="modal-misc-item">Formative: teacher circulates asking "What factors influence the amount of bending?" and "How can you ensure measurement accuracy?"</p>
+          <p class="modal-misc-item">Summative: completed lab packet (graded) + video presentation uploaded to shared Google Docs folder</p>
+        </div>
+      </div>
+      <div class="modal-block">
+        <div class="modal-block-label">Materials Per Group</div>
+        <p class="modal-materials">Safety goggles (per student), laser pointer, prism, glass block, acrylic block, protractor, water tank, data collection worksheet, lab packet. Chromebook for video production and Google Docs submission.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+    document.body.style.overflow = '';
+  }
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', function(e) {
+      if (e.target === this) closeModal(this.id);
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
+    }
+  });
+</script>
+</body>
+</html>
